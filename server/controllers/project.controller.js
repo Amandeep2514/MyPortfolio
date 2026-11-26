@@ -1,5 +1,21 @@
 import Project from '../models/project.model.js';
 
+function parseCompletionDate(value) {
+  if (!value) return new Date();
+  if (value instanceof Date && !Number.isNaN(value.getTime())) return value;
+
+  const str = String(value).trim();
+  const direct = new Date(str);
+  if (!Number.isNaN(direct.getTime())) return direct;
+
+  const yearMatch = str.match(/\b(19|20)\d{2}\b/);
+  if (yearMatch) {
+    return new Date(`${yearMatch[0]}-01-01T00:00:00.000Z`);
+  }
+
+  return new Date();
+}
+
 export const findAll = async (req, res) => {
   try {
     const data = await Project.find();
@@ -21,7 +37,26 @@ export const findOne = async (req, res) => {
 
 export const create = async (req, res) => {
   try {
-    const newProject = new Project(req.body);
+    const body = req.body || {};
+    const title = body.title || body.name || "Untitled Project";
+    const roleOrSummary = body.role || body.summary || body.technologies || "";
+    const descriptionText = body.description || "";
+
+    const combinedDescription =
+      descriptionText && roleOrSummary
+        ? `${descriptionText} (${roleOrSummary})`
+        : descriptionText || roleOrSummary || title;
+
+    const payload = {
+      title,
+      firstname: body.firstname || "Amandeep",
+      lastname: body.lastname || "Singh",
+      email: body.email || "admin@portfolio.com",
+      completion: parseCompletionDate(body.completion || body.date || body.dates),
+      description: combinedDescription,
+    };
+
+    const newProject = new Project(payload);
     const saved = await newProject.save();
     res.status(201).json(saved);
   } catch (err) {
@@ -31,11 +66,20 @@ export const create = async (req, res) => {
 
 export const update = async (req, res) => {
   try {
-    const updated = await Project.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    const body = req.body || {};
+    const updates = { ...body };
+    if (updates.completion !== undefined) {
+      updates.completion = parseCompletionDate(updates.completion);
+    }
+
+    const updated = await Project.findByIdAndUpdate(req.params.id, updates, {
+      returnDocument: 'after',
+      runValidators: true,
+    });
     if (!updated) return res.status(404).json({ message: "Project not found for update." });
     res.json({ message: "Project updated successfully.", updated });
   } catch (err) {
-    res.status(500).json({ message: "Error updating project." });
+    res.status(500).json({ message: err.message || "Error updating project." });
   }
 };
 

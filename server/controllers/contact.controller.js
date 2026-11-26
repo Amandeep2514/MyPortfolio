@@ -1,5 +1,26 @@
 import Contact from '../models/contact.model.js';
 
+function normalizeContactPayload(body = {}) {
+  let firstname = body.firstname || body.firstName || '';
+  let lastname = body.lastname || body.lastName || '';
+
+  if ((!firstname || !lastname) && body.name) {
+    const parts = String(body.name).trim().split(/\s+/);
+    if (!firstname && parts.length > 0) {
+      firstname = parts[0];
+    }
+    if (!lastname && parts.length > 1) {
+      lastname = parts.slice(1).join(' ');
+    }
+  }
+
+  return {
+    firstname: (firstname || 'Visitor').trim(),
+    lastname: (lastname || 'Inquiry').trim(),
+    email: (body.email || 'no-reply@example.com').trim(),
+  };
+}
+
 // Retrieve all contacts
 export const findAll = async (req, res) => {
   try {
@@ -24,7 +45,8 @@ export const findOne = async (req, res) => {
 // Create a new contact
 export const create = async (req, res) => {
   try {
-    const newContact = new Contact(req.body);
+    const payload = normalizeContactPayload(req.body);
+    const newContact = new Contact(payload);
     const saved = await newContact.save();
     res.status(201).json(saved);
   } catch (err) {
@@ -35,11 +57,25 @@ export const create = async (req, res) => {
 // Update a contact by ID
 export const update = async (req, res) => {
   try {
-    const updated = await Contact.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    const hasNameFields =
+      req.body?.firstname !== undefined ||
+      req.body?.firstName !== undefined ||
+      req.body?.lastname !== undefined ||
+      req.body?.lastName !== undefined ||
+      req.body?.name !== undefined;
+
+    const updates = hasNameFields
+      ? { ...req.body, ...normalizeContactPayload(req.body) }
+      : req.body;
+
+    const updated = await Contact.findByIdAndUpdate(req.params.id, updates, {
+      returnDocument: 'after',
+      runValidators: true,
+    });
     if (!updated) return res.status(404).json({ message: "Contact not found for update." });
     res.json({ message: "Contact updated successfully.", updated });
   } catch (err) {
-    res.status(500).json({ message: "Error updating contact." });
+    res.status(500).json({ message: err.message || "Error updating contact." });
   }
 };
 
