@@ -19,3 +19,5 @@ describe('Navbar component', () => {
     expect(screen.getByText(/contact/i)).toBeInTheDocument();
   });
 });
+
+// CI/CD feature branch verification
